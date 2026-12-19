@@ -1,6 +1,6 @@
 # AI Inference Router — v1.0 delivery roadmap
 
-This repository is in programme planning. **No implementation is released yet.** Version targets below are delivery gates, not a promise of published intermediate releases or a release date.
+A first portable 1.0.0rc1 source candidate is being prepared. **No stable implementation is released yet.** Version targets below are delivery gates, not a promise of published intermediate releases or a release date.
 
 ## Product objective
 
@@ -13,6 +13,10 @@ A documented entry point, deterministic model/provider selection, local and clou
 ### Explicit non-goals
 
 Hosted service, automatic spending, arbitrary plugin execution or general-purpose orchestration.
+
+## Release candidate scope and remaining acceptance
+
+Explicitly configured model/capability registry, in-process circuit state, compatible non-streaming HTTP contract and fixed attempt/outcome observations. Automatic capability discovery, live provider certification, redacted latency/token telemetry and durable queues are not included; issues #4 and #6 retain those broader acceptance items. The original work packages remain open where broader acceptance has not been fulfilled. This candidate does not silently replace those requirements.
 
 ## Programme and work packages
 

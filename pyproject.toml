@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools==84.2.1", "wheel==0.48.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-inference-router"
+version = "1.0.0rc1"
+description = "Policy-driven AI inference routing and bounded dispatch"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+license = "MIT"
+license-files = ["LICENSE"]
+maintainers = [{name = "Richard Ham"}]
+
+[project.urls]
+Repository = "https://github.com/zebadee2kk/ai-inference-router"
+Issues = "https://github.com/zebadee2kk/ai-inference-router/issues"
+
+[project.scripts]
+ai-inference-router = "ai_inference_router.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
