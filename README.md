@@ -4,8 +4,12 @@ Local and cloud-compatible chat routing without an infrastructure dependency.
 
 **Release candidate 1.0.0rc1; not a stable v1.0 release.** This is a minimal portable implementation; existing private infrastructure, data, accounts and configurations are not bundled.
 
+## Tested environments
+
+The [public RC CI](https://github.com/zebadee2kk/ai-inference-router/actions/runs/50516174718) passed Ubuntu Python 3.11/3.12/3.13, macOS Python 3.12 and Windows Python 3.12. Other runtime/OS combinations are not qualified.
+
 ## Quickstart
-Use Python 3.11+; local verification passed on Python 3.12 and 3.13 on Linux. Other environments are CI targets, not yet independently qualified.
+Use Python 3.11+; local verification passed on Python 3.12 and 3.13 on Linux. The public RC also passed the documented CI matrix.
 ```bash
 python -m pip install .
 ai-inference-router demo
