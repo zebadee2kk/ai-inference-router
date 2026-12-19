@@ -1,18 +1,49 @@
-# ai-inference-router
+# AI Inference Router
 
-A standalone policy-driven router for local and cloud AI inference, with modular adapters and bounded worker dispatch.
+Local and cloud-compatible chat routing without an infrastructure dependency.
 
-**Status: planning for v1.0.** This repository contains programme documentation only. No implementation, installation package or stable release is available yet.
+**Release candidate 1.0.0rc1; not a stable v1.0 release.** This is a minimal portable implementation; existing private infrastructure, data, accounts and configurations are not bundled.
 
-## Planned scope
+## Quickstart
+Use Python 3.11+; local verification passed on Python 3.12 and 3.13 on Linux. Other environments are CI targets, not yet independently qualified.
+```bash
+python -m pip install .
+ai-inference-router demo
+```
+The demo routes a fabricated message through a synthetic rejection and a second fake backend. It needs no accounts, services or network.
 
-A documented entry point, deterministic model/provider selection, local and cloud-compatible adapters, bounded retries and fallback, safe metrics, synthetic examples and clean-install tests.
+### Use as a library
+```python
+from ai_inference_router.core import ChatRequest, ChatResult, Route, Router
+from ai_inference_router.adapters import FunctionAdapter
 
-## Development programme
+local = FunctionAdapter(lambda request, model: ChatResult("synthetic result"), local=True)
+router = Router((Route("local-demo", "chat", "sample-model", local),))
+answer = router.dispatch(ChatRequest("chat", (("user", "synthetic text"),)))
+print(answer.result.text)
+```
 
-- [v1.0 roadmap](ROADMAP.md) — stages, scope and linked work packages.
-- [Release programme issue #1](https://github.com/zebadee2kk/ai-inference-router/issues/1) — execution tracker.
-- [Contributor and agent guidance](AGENTS.md) — engineering and publication boundaries.
-- [Release readiness checklist](docs/RELEASE-CHECKLIST.md) — acceptance and launch criteria.
+A deliberately configured compatible server can be used with `chat`, e.g. a numeric loopback endpoint, provided it supports the OpenAI-style non-streaming chat-completions shape:
+```bash
+printf 'synthetic question' | ai-inference-router chat --endpoint http://127.0.0.1:8000/v1/chat/completions --model sample-model
+```
+This illustration requires **your own** compatible server; none is started automatically. A remote HTTPS endpoint also requires explicit `--allow-cloud`. When needed, set a dedicated environment variable with a name matching `AI_ROUTER_API_KEY_*` and pass its name (never its value) as `--key-env`. Use only trusted endpoint configuration. No real external provider was contacted in local qualification.
 
-The scope is a plan, not a guarantee of functionality or a delivery date. Licensing will be specified after the provenance review and maintainer decision. Public implementation releases will follow review and validation.
+## Function and limitations
+- Versioned Python request/result contracts; deterministic candidate sorting by priority, estimate and name. Explicit capabilities are chat and optional JSON response format. Unknown prices do not satisfy an estimate cap.
+- Private requests default to numeric-loopback HTTP/HTTPS adapter transport; this cannot attest downstream forwarding or a backend's retention policies. Use only a trusted local backend. Function adapters are trusted code supplied by the caller.
+- Opt-in compatible endpoint adapter: HTTPS remote; numeric loopback only for HTTP; proxy and redirects disabled, bounded response and socket/time checks. This is not a general egress sandbox or hard wall-clock/DNS deadline.
+- Retry/fallback only on a provider failure explicitly marked definitely rejected, such as HTTP 429; uncertain outcomes terminate. Estimated cost reservation is per request across attempts, not a billing or global spend guarantee.
+- Circuit state and queue are in-process; bounded threads, admission/backpressure, queued cancellation, close; no durable jobs. Active calls cannot be forcibly cancelled by the worker.
+- Default event sink receives attempt number and fixed outcomes, never route labels, payloads, credentials or exception bodies. No logs, credential management or paid provisioning included.
+- No tool execution, streaming, model catalogue discovery, raw trace export or provider-specific certification. Live integration and external provider terms remain operator responsibilities.
+
+- Queue capacity includes cancelled jobs until they are physically dequeued. Cancelled work is never dispatched; pending cancellation does not guarantee immediate capacity reuse. Circuit state ignores stale pre-open settlements. JSON capability requires a parseable JSON object. Cost arithmetic uses a private fixed decimal context.
+
+## Development and release
+
+Run the standard-library test suite: `PYTHONPATH=src python -m unittest discover -s tests -v` on POSIX shells, or install the package then run `python -m unittest discover -s tests -v`. See [architecture](docs/ARCHITECTURE.md), [threat model](docs/THREAT-MODEL.md), [validation](docs/VALIDATION.md), [roadmap](ROADMAP.md), [security](SECURITY.md), [contributing](CONTRIBUTING.md) and [release checklist](docs/RELEASE-CHECKLIST.md). Stable release, supported environments and publication of package artifacts require final qualification.
+
+## Licence
+
+[MIT](LICENSE), copyright Richard Ham.
