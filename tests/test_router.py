@@ -204,8 +204,28 @@ class RouterTests(unittest.TestCase):
             release_first.set();release_trial.set();pool.close()
 
     def test_invalid_json_response_fails_closed(self):
-        with self.assertRaises(ProviderFailure):
-            Router((route("a",caps=frozenset({"chat","json"})),)).dispatch(req(capabilities=frozenset({"chat","json"})))
+        capabilities = frozenset({"chat", "json"})
+        events = []
+        fallback_calls = []
+
+        def fallback(*_args):
+            fallback_calls.append(True)
+            return ChatResult("{}")
+
+        for response in ("not JSON", "[]", '{"nested":{"x":1,"x":2}}',
+                         '{"x":[NaN]}', '{"x":Infinity}', '{"x":-Infinity}'):
+            with self.subTest(response=response):
+                engine = Router(
+                    (route("a", caps=capabilities, fn=lambda *_: ChatResult(response)),
+                     route("b", caps=capabilities, fn=fallback)),
+                    event_sink=events.append,
+                )
+                with self.assertRaises(ProviderFailure) as ctx:
+                    engine.dispatch(req(capabilities=capabilities))
+                self.assertEqual(ctx.exception.reason, "invalid_response")
+                self.assertFalse(ctx.exception.definitely_rejected)
+                self.assertEqual(events[-1]["outcome"], "invalid_response")
+        self.assertEqual(fallback_calls, [])
 
     def test_http_failure_and_truncated_framing(self):
         class Handler(BaseHTTPRequestHandler):
@@ -215,15 +235,26 @@ class RouterTests(unittest.TestCase):
                 self.send_response(status)
                 raw=b'{"choices":[{"message":{"content":"ok"}}]}'
                 if self.path.startswith("/malformed"): raw=b'not json'
+                if self.path.startswith("/duplicate"):
+                    raw = b'{"choices":[],"choices":[{"message":{"content":"ok"}}]}'
+                if self.path.startswith("/constant"):
+                    raw = b'{"choices":[{"message":{"content":"ok"}}],"extra":NaN}'
+                if self.path.startswith("/inner"):
+                    raw = json.dumps({"choices": [{"message": {"content": '{"x":1,"x":2}'}}]}).encode()
                 self.send_header("Content-Length",str(len(raw)+(100 if self.path.startswith("/truncated") else 0)))
                 self.end_headers();self.wfile.write(raw)
         server=ThreadingHTTPServer(("127.0.0.1",0),Handler)
         t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
         try:
-            for path,retryable in (("rate",True),("outage",False),("truncated",False),("malformed",False)):
+            for path,retryable in (("rate",True),("outage",False),("truncated",False),("malformed",False),
+                                    ("duplicate",False),("constant",False),("inner",False)):
                 a=HTTPChatAdapter(f"http://127.0.0.1:{server.server_port}/{path}/chat/completions")
-                with self.assertRaises(ProviderFailure) as ctx:a.complete(req(),"model")
-                self.assertEqual(ctx.exception.definitely_rejected,retryable)
+                capabilities = frozenset({"chat", "json"}) if path == "inner" else frozenset({"chat"})
+                with self.assertRaises(ProviderFailure) as ctx:
+                    a.complete(req(capabilities=capabilities), "model")
+                self.assertEqual(ctx.exception.definitely_rejected, retryable)
+                if path in {"duplicate", "constant", "inner"}:
+                    self.assertEqual(ctx.exception.reason, "invalid_response")
         finally:
             server.shutdown();server.server_close();t.join()
 

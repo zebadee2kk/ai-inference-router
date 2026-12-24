@@ -42,7 +42,7 @@ This illustration requires **your own** compatible server; none is started autom
 - Default event sink receives attempt number and fixed outcomes, never route labels, payloads, credentials or exception bodies. No logs, credential management or paid provisioning included.
 - No tool execution, streaming, model catalogue discovery, raw trace export or provider-specific certification. Live integration and external provider terms remain operator responsibilities.
 
-- Queue capacity includes cancelled jobs until they are physically dequeued. Cancelled work is never dispatched; pending cancellation does not guarantee immediate capacity reuse. Circuit state ignores stale pre-open settlements. JSON capability requires a parseable JSON object. Cost arithmetic uses a private fixed decimal context.
+- Queue capacity includes cancelled jobs until they are physically dequeued. Cancelled work is never dispatched; pending cancellation does not guarantee immediate capacity reuse. Circuit state ignores stale pre-open settlements. JSON capability requires a JSON object. The router rejects duplicate member names at any depth and the nonstandard literals `NaN`, `Infinity` and `-Infinity`. The same checks apply to the HTTP response envelope. Invalid responses stop routing with `invalid_response`. Cost arithmetic uses a private fixed decimal context.
 
 ## Development and release
 
