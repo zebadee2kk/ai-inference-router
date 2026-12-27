@@ -120,6 +120,54 @@ class RouterTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             pool.submit(req())
 
+    def test_failing_requests_do_not_affect_other_requests_or_leak_slots(self):
+        def work(_request,model):
+            if model=="bad":
+                raise RuntimeError("SYNTHETIC_PRIVATE_TEXT")
+            return ChatResult("ok")
+        adapter=FunctionAdapter(work,local=True)
+        router=Router((Route("bad","bad","bad",adapter),Route("good","good","good",adapter)))
+        def ask(alias):
+            return ChatRequest(alias,(("user","text"),))
+        with BoundedDispatcher(router,workers=2,queue=2) as pool:
+            # More rounds than there are slots, so a slot lost on failure would show as QueueFull.
+            for _ in range(10):
+                bad,good=pool.submit(ask("bad")),pool.submit(ask("good"))
+                error=bad.exception(2)
+                # NoRoute once the failing route's breaker has opened.
+                self.assertIsInstance(error,(ProviderFailure,NoRoute))
+                self.assertNotIn("SYNTHETIC_PRIVATE_TEXT",str(error))
+                self.assertEqual(good.result(2).result.text,"ok")
+
+    def test_worker_survives_system_exit_from_an_adapter(self):
+        def work(_request,model):
+            if model=="exit":
+                raise SystemExit("synthetic")
+            return ChatResult("ok")
+        adapter=FunctionAdapter(work,local=True)
+        router=Router((Route("exit","exit","exit",adapter),Route("good","good","good",adapter)))
+        with BoundedDispatcher(router,workers=1,queue=0) as pool:
+            for _ in range(3):
+                self.assertIsInstance(pool.submit(ChatRequest("exit",(("user","text"),))).exception(2),SystemExit)
+                self.assertEqual(pool.submit(ChatRequest("good",(("user","text"),))).result(2).result.text,"ok")
+
+    def test_close_accounts_for_every_accepted_request(self):
+        for cancel in (False,True):
+            with self.subTest(cancel=cancel):
+                entered=threading.Event();release=threading.Event();calls=[]
+                def work(*_):
+                    calls.append(1);entered.set();release.wait(3);return ChatResult("ok")
+                pool=BoundedDispatcher(Router((route("a",fn=work),)),workers=1,queue=3)
+                try:
+                    futures=[pool.submit(req()) for _ in range(4)]
+                    self.assertTrue(entered.wait(1))
+                    pool.close(wait=False,cancel_pending=cancel)
+                finally:
+                    release.set();pool.close(cancel_pending=False)
+                self.assertTrue(all(f.done() for f in futures))
+                self.assertEqual([f.cancelled() for f in futures],[False]+[cancel]*3)
+                self.assertEqual(len(calls),1 if cancel else 4)
+
     def test_endpoint_restrictions(self):
         for endpoint in ("http://example.com/v1/chat/completions","https://u:p@example.com/v1/chat/completions","https://example.com/v1/chat/completions?q=secret","file:///chat/completions","http://localhost/v1/chat/completions"):
             with self.subTest(endpoint=endpoint),self.assertRaises(ValueError):
@@ -231,6 +279,8 @@ class RouterTests(unittest.TestCase):
         class Handler(BaseHTTPRequestHandler):
             def log_message(self,*args):pass
             def do_POST(self):
+                # Closing with the request unread makes Windows reset the connection.
+                self.rfile.read(int(self.headers["Content-Length"]))
                 status=429 if self.path.startswith("/rate") else 503 if self.path.startswith("/outage") else 200
                 self.send_response(status)
                 raw=b'{"choices":[{"message":{"content":"ok"}}]}'
