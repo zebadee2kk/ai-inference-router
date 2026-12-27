@@ -39,7 +39,7 @@ This illustration requires **your own** compatible server; none is started autom
 - Opt-in compatible endpoint adapter: HTTPS remote; numeric loopback only for HTTP; proxy and redirects disabled, bounded response and socket/time checks. This is not a general egress sandbox or hard wall-clock/DNS deadline.
 - Retry/fallback only on a provider failure explicitly marked definitely rejected, such as HTTP 429; uncertain outcomes terminate. Estimated cost reservation is per request across attempts, not a billing or global spend guarantee.
 - Circuit state and queue are in-process; bounded threads, admission/backpressure, queued cancellation, close; no durable jobs. Active calls cannot be forcibly cancelled by the worker.
-- Default event sink receives attempt number and fixed outcomes, never route labels, payloads, credentials or exception bodies. No logs, credential management or paid provisioning included.
+- An optional event sink receives the attempt number, a fixed outcome, the time taken, token counts and the cost estimate, never route labels, payloads, credentials or exception bodies. See [metrics and limits](docs/METRICS.md). No logs, credential management or paid provisioning included.
 - No tool execution, streaming, automatic model discovery, raw trace export or provider-specific certification. Live integration and external provider terms remain operator responsibilities.
 
 - Queue capacity includes cancelled jobs until they are physically dequeued. Cancelled work is never dispatched; pending cancellation does not guarantee immediate capacity reuse. Circuit state ignores stale pre-open settlements. JSON capability requires a JSON object. The router rejects duplicate member names at any depth and the nonstandard literals `NaN`, `Infinity` and `-Infinity`. The same checks apply to the HTTP response envelope. Invalid responses stop routing with `invalid_response`. Cost arithmetic uses a private fixed decimal context.
@@ -73,7 +73,7 @@ This asks each server for its model list, at `/models` next to `/chat/completion
 | `skipped_remote` | A remote route, checked only with `--allow-cloud` |
 | `not_supported` | Library use only: the adapter has no check |
 
-The check is advice for the operator. It never changes routing, and a model list does not say whether a model supports JSON output, so `capabilities` stay as you configure them.
+The check is advice for the operator. It never changes routing, and a model list does not say whether a model supports JSON output, so for v1.0 you configure `capabilities` by hand. The router does not detect them.
 
 ## Development and release
 

@@ -243,16 +243,26 @@ class Router:
                     b.generation += 1
                 b.trial = False
 
-    def _emit(self, attempt: int, outcome: str) -> None:
+    def _emit(self, event: str, started: float, **fields) -> None:
         if self._sink is not None:
             # No user/config-defined identifiers or raw exceptions are emitted.
             try:
-                self._sink({"event": "routing_attempt", "ordinal": attempt, "outcome": outcome})
+                duration_ms = max(0, round((self._clock() - started) * 1000))
+                self._sink({"event": event, "duration_ms": duration_ms, **fields})
             except Exception:
                 # Telemetry failure must not retry an already-completed request.
                 pass
 
+    def _emit_attempt(self, ordinal: int, outcome: str, started: float,
+                      estimate: Decimal | None, result: ChatResult | None = None) -> None:
+        # None means unknown, which is different from zero.
+        self._emit("routing_attempt", started, ordinal=ordinal, outcome=outcome,
+                   reported_input_tokens=result.input_tokens if result else None,
+                   reported_output_tokens=result.output_tokens if result else None,
+                   estimated_cost_usd=None if estimate is None else format(estimate, "f"))
+
     def dispatch(self, request: ChatRequest) -> Dispatch:
+        dispatch_started = self._clock()
         reserved = Decimal(0)
         known = True
         attempts = 0
@@ -272,6 +282,7 @@ class Router:
             else:
                 with localcontext(_MONEY_CONTEXT):
                     reserved += estimate  # conservative per-attempt estimate, not a billing guarantee
+            started = self._clock()
             try:
                 result = route.adapter.complete(request, route.model)
                 if not isinstance(result, ChatResult):
@@ -283,17 +294,23 @@ class Router:
                         raise ProviderFailure("invalid_response") from None
             except ProviderFailure as exc:
                 self._settle(route, generation, False)
-                self._emit(attempts, exc.reason)
+                self._emit_attempt(attempts, exc.reason, started, estimate)
                 if not exc.definitely_rejected:
                     raise ProviderFailure(exc.reason) from None
                 continue
             except Exception:
                 self._settle(route, generation, False)
-                self._emit(attempts, "uncertain")
+                self._emit_attempt(attempts, "uncertain", started, estimate)
                 raise ProviderFailure("uncertain") from None
+            except BaseException:
+                # For example SystemExit. Settle it, or a trial call would block the route for good.
+                self._settle(route, generation, False)
+                self._emit_attempt(attempts, "uncertain", started, estimate)
+                raise
             self._settle(route, generation, True)
-            self._emit(attempts, "success")
+            self._emit_attempt(attempts, "success", started, estimate, result)
             return Dispatch(result, attempts, reserved if known else None)
+        self._emit("no_route", dispatch_started, attempts=attempts)
         raise NoRoute("no eligible route completed")
 
 
