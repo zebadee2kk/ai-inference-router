@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "max_attempts": 2,
+  "routes": [
+    {"name": "local-first", "alias": "chat", "model": "sample-model", "endpoint": "http://127.0.0.1:8000/v1/chat/completions", "priority": 0},
+    {"name": "local-backup", "alias": "chat", "model": "sample-model", "endpoint": "http://127.0.0.1:8001/v1/chat/completions", "priority": 1}
+  ]
+}

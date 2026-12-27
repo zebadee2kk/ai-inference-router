@@ -44,6 +44,16 @@ This illustration requires **your own** compatible server; none is started autom
 
 - Queue capacity includes cancelled jobs until they are physically dequeued. Cancelled work is never dispatched; pending cancellation does not guarantee immediate capacity reuse. Circuit state ignores stale pre-open settlements. JSON capability requires a parseable JSON object. Cost arithmetic uses a private fixed decimal context.
 
+### Route across more than one configured backend
+
+Copy and edit the synthetic [routes example](examples/routes.json) to use your own compatible servers. No server is bundled or started.
+
+```sh
+printf 'synthetic question' | ai-inference-router route --config examples/routes.json --alias chat
+```
+
+Schema v1 requires a bounded list of routes (name, alias, model, endpoint); optional priority, capabilities (chat and/or JSON, with chat required), key_env, timeout, per-million input/output USD decimal strings, and top-level max_attempts. Use only a configuration file you control. Unknown fields, duplicate keys/names, inline credential fields and invalid endpoint URLs are rejected. Constructing a router does not contact the network. For a remote HTTPS route explicitly pass `--allow-cloud` for that request; no automatic cloud fallback for private requests. The command supports `--json`, `--max-output-tokens`, `--input-tokens` and `--max-estimate-usd`; input counts and estimates are supplied by the caller, not a billing guarantee. Only a definite rejection may trigger fallback. This CLI is one request per invocation, not a persistent gateway. Live provider and capability discovery remain unverified.
+
 ## Development and release
 
 Run the standard-library test suite: `PYTHONPATH=src python -m unittest discover -s tests -v` on POSIX shells, or install the package then run `python -m unittest discover -s tests -v`. See [architecture](docs/ARCHITECTURE.md), [threat model](docs/THREAT-MODEL.md), [validation](docs/VALIDATION.md), [roadmap](ROADMAP.md), [security](SECURITY.md), [contributing](CONTRIBUTING.md) and [release checklist](docs/RELEASE-CHECKLIST.md). Stable release, supported environments and publication of package artifacts require final qualification.

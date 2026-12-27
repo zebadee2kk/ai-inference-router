@@ -18,6 +18,10 @@ Hosted service, automatic spending, arbitrary plugin execution or general-purpos
 
 Explicitly configured model/capability registry, in-process circuit state, compatible non-streaming HTTP contract and fixed attempt/outcome observations. Automatic capability discovery, live provider certification, redacted latency/token telemetry and durable queues are not included; issues #4 and #6 retain those broader acceptance items. The original work packages remain open where broader acceptance has not been fulfilled. This candidate does not silently replace those requirements.
 
+## Portable integration refinement (proposed candidate change)
+
+Versioned operator-controlled multi-route JSON and a route CLI; retain existing strict HTTP adapter, per-request privacy/capability and conservative estimate policy. Tests cover loopback 429 fallback, no remote fallback by default, no retry of uncertain failures and invalid configuration. No live provider, service or global budget control. Independent qualification and broader work package acceptance remain open.
+
 ## Programme and work packages
 
 The programme is tracked in [issue #1](https://github.com/zebadee2kk/ai-inference-router/issues/1). Work package IDs are stable; the version prefixes identify delivery stages. All packages begin open; completion requires the acceptance criteria in the issue.
