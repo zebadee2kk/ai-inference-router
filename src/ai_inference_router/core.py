@@ -17,6 +17,24 @@ _CAPS = frozenset({"chat", "json"})
 _REASONS = frozenset({"rate_limited", "rejected", "unavailable", "uncertain", "invalid_response", "misconfigured"})
 
 
+def _load_json_object(source: str | bytes) -> dict:
+    def unique_members(pairs: list[tuple[str, object]]) -> dict:
+        members = {}
+        for name, value in pairs:
+            if name in members:
+                raise ValueError("duplicate JSON member")
+            members[name] = value
+        return members
+
+    def reject_constant(_value: str) -> None:
+        raise ValueError("invalid JSON constant")
+
+    decoded = json.loads(source, object_pairs_hook=unique_members, parse_constant=reject_constant)
+    if not isinstance(decoded, dict):
+        raise ValueError("expected JSON object")
+    return decoded
+
+
 def _id(value: str) -> str:
     if not isinstance(value, str) or not _ID.fullmatch(value):
         raise ValueError("invalid identifier")
@@ -243,8 +261,7 @@ class Router:
                     raise ProviderFailure("invalid_response")
                 if "json" in request.capabilities:
                     try:
-                        if not isinstance(json.loads(result.text), dict):
-                            raise ValueError("expected JSON object")
+                        _load_json_object(result.text)
                     except (ValueError, RecursionError):
                         raise ProviderFailure("invalid_response") from None
             except ProviderFailure as exc:

@@ -12,7 +12,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, ProxyHandler, build_opener
 
-from .core import ChatRequest, ChatResult, ProviderFailure
+from .core import ChatRequest, ChatResult, ProviderFailure, _load_json_object
 
 
 class FunctionAdapter:
@@ -103,15 +103,15 @@ class HTTPChatAdapter:
         if len(raw) > self._max:
             raise ProviderFailure("invalid_response")
         try:
-            payload = json.loads(raw)
+            payload = _load_json_object(raw)
             text = payload["choices"][0]["message"]["content"]
             usage = payload.get("usage")
             if usage is None:
                 usage = {}
             if not isinstance(usage, dict):
                 raise ValueError("invalid usage")
-            if "json" in request.capabilities and not isinstance(json.loads(text), dict):
-                raise ValueError("expected JSON object")
+            if "json" in request.capabilities:
+                _load_json_object(text)
             return ChatResult(text, usage.get("prompt_tokens"), usage.get("completion_tokens"))
         except (ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError):
             raise ProviderFailure("invalid_response") from None
