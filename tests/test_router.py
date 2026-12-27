@@ -84,12 +84,12 @@ class RouterTests(unittest.TestCase):
         seen=[]
         with self.assertRaises(NoRoute):
             Router((route("a",fn=reject),route("b",fn=reject),route("c")),max_attempts=2,event_sink=seen.append).dispatch(req())
-        self.assertEqual(len(seen),2)
+        self.assertEqual([e["event"] for e in seen],["routing_attempt","routing_attempt","no_route"])
 
     def test_safe_telemetry(self):
         seen=[]
         Router((route("synthetic-untrusted-label"),),event_sink=seen.append).dispatch(req())
-        self.assertEqual(seen,[{"event":"routing_attempt","ordinal":1,"outcome":"success"}])
+        self.assertEqual([(e["event"],e["ordinal"],e["outcome"]) for e in seen],[("routing_attempt",1,"success")])
         self.assertNotIn("SYNTHETIC_PRIVATE_TEXT",json.dumps(seen))
         self.assertNotIn("synthetic-untrusted-label",json.dumps(seen))
 
@@ -188,9 +188,10 @@ class RouterTests(unittest.TestCase):
             def log_message(self,*args):pass
             def do_POST(self):
                 calls.append(self.path)
+                body=self.rfile.read(int(self.headers["Content-Length"]))
                 if self.path.startswith("/redirect"):
                     self.send_response(307);self.send_header("Location","/v1/chat/completions");self.end_headers();return
-                data=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                data=json.loads(body)
                 if data["messages"][0]["role"]!="user":
                     self.send_response(400);self.end_headers();return
                 raw=json.dumps({"choices":[{"message":{"content":"synthetic response"}}],"usage":{"prompt_tokens":2,"completion_tokens":3}}).encode()
@@ -322,6 +323,8 @@ class RouterTests(unittest.TestCase):
         class Handler(BaseHTTPRequestHandler):
             def log_message(self,*args):pass
             def do_POST(self):
+                # Closing with the request unread makes Windows reset the connection.
+                self.rfile.read(int(self.headers["Content-Length"]))
                 calls.append(self.headers.get("Authorization"))
                 if self.path.startswith("/slow"):
                     release.wait(1);return
