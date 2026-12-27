@@ -29,6 +29,12 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(engine.dispatch(req()).result.text,"a")
         self.assertEqual(engine.dispatch(req(capabilities=frozenset({"chat","json"}))).result.text,'{"ok":true}')
 
+    def test_priority_then_price_come_before_name(self):
+        self.assertEqual(Router((route("a",priority=1),route("b"))).dispatch(req()).result.text,"b")
+        routes=(route("a",price=None),route("b",price="2"),route("c",price="1"))
+        ordered=Router(routes).eligible(req(input_tokens=100))
+        self.assertEqual([r.name for r in ordered],["c","b","a"])
+
     def test_eligibility_cost_unknown(self):
         engine=Router((route("unknown",price=None),route("known",price="2")))
         r=req(input_tokens=100,max_output_tokens=100,max_estimate_usd="0.0004")

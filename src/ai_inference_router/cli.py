@@ -32,6 +32,9 @@ def main(argv=None):
     routed.add_argument("--max-output-tokens", type=int, default=256)
     routed.add_argument("--input-tokens", type=int)
     routed.add_argument("--max-estimate-usd")
+    check = sub.add_parser("check", help="Ask each configured route for its model list; sends no prompt")
+    check.add_argument("--config", required=True)
+    check.add_argument("--allow-cloud", action="store_true")
     args = parser.parse_args(argv)
     try:
         if args.mode == "demo":
@@ -42,6 +45,11 @@ def main(argv=None):
                              Route("second","demo","demo-model",FunctionAdapter(lambda *_: ChatResult("synthetic success"),local=True),priority=1)),event_sink=events.append)
             answer = router.dispatch(ChatRequest("demo", (("user","synthetic message"),)))
             print(json.dumps({"answer": answer.result.text, "attempts": answer.attempts, "safe_events": events}, indent=2))
+        elif args.mode == "check":
+            statuses = load_router(args.config).check(allow_remote=args.allow_cloud)
+            print(json.dumps({"schema_version": 1, "routes": [
+                {"route": number, "status": status} for number, status in enumerate(statuses, 1)]}, indent=2))
+            return 0 if all(status == "ok" for status in statuses) else 1
         elif args.mode == "route":
             router = load_router(args.config)
             request = ChatRequest(args.alias, (("user", sys.stdin.read(1_000_001)),),
