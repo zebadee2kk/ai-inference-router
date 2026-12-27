@@ -40,7 +40,7 @@ This illustration requires **your own** compatible server; none is started autom
 - Retry/fallback only on a provider failure explicitly marked definitely rejected, such as HTTP 429; uncertain outcomes terminate. Estimated cost reservation is per request across attempts, not a billing or global spend guarantee.
 - Circuit state and queue are in-process; bounded threads, admission/backpressure, queued cancellation, close; no durable jobs. Active calls cannot be forcibly cancelled by the worker.
 - Default event sink receives attempt number and fixed outcomes, never route labels, payloads, credentials or exception bodies. No logs, credential management or paid provisioning included.
-- No tool execution, streaming, model catalogue discovery, raw trace export or provider-specific certification. Live integration and external provider terms remain operator responsibilities.
+- No tool execution, streaming, automatic model discovery, raw trace export or provider-specific certification. Live integration and external provider terms remain operator responsibilities.
 
 - Queue capacity includes cancelled jobs until they are physically dequeued. Cancelled work is never dispatched; pending cancellation does not guarantee immediate capacity reuse. Circuit state ignores stale pre-open settlements. JSON capability requires a JSON object. The router rejects duplicate member names at any depth and the nonstandard literals `NaN`, `Infinity` and `-Infinity`. The same checks apply to the HTTP response envelope. Invalid responses stop routing with `invalid_response`. Cost arithmetic uses a private fixed decimal context.
 
@@ -52,7 +52,28 @@ Copy and edit the synthetic [routes example](examples/routes.json) to use your o
 printf 'synthetic question' | ai-inference-router route --config examples/routes.json --alias chat
 ```
 
-Schema v1 requires a bounded list of routes (name, alias, model, endpoint); optional priority, capabilities (chat and/or JSON, with chat required), key_env, timeout, per-million input/output USD decimal strings, and top-level max_attempts. Use only a configuration file you control. Unknown fields, duplicate keys/names, inline credential fields and invalid endpoint URLs are rejected. Constructing a router does not contact the network. For a remote HTTPS route explicitly pass `--allow-cloud` for that request; no automatic cloud fallback for private requests. The command supports `--json`, `--max-output-tokens`, `--input-tokens` and `--max-estimate-usd`; input counts and estimates are supplied by the caller, not a billing guarantee. Only a definite rejection may trigger fallback. This CLI is one request per invocation, not a persistent gateway. Live provider and capability discovery remain unverified.
+Schema v1 requires a bounded list of routes (name, alias, model, endpoint); optional priority, capabilities (chat and/or JSON, with chat required), key_env, timeout, per-million input/output USD decimal strings, and top-level max_attempts. Use only a configuration file you control. Unknown fields, duplicate keys/names, inline credential fields and invalid endpoint URLs are rejected. Constructing a router does not contact the network. For a remote HTTPS route explicitly pass `--allow-cloud` for that request; no automatic cloud fallback for private requests. The command supports `--json`, `--max-output-tokens`, `--input-tokens` and `--max-estimate-usd`; input counts and estimates are supplied by the caller, not a billing guarantee. Only a definite rejection may trigger fallback. This CLI is one request per invocation, not a persistent gateway. No live provider has been verified.
+
+### Check the configured backends
+
+```sh
+ai-inference-router check --config examples/routes.json
+```
+
+This asks each server for its model list, at `/models` next to `/chat/completions`. It sends no prompt. Remote routes are skipped unless you pass `--allow-cloud`. The output numbers the routes in file order, and shows no names, addresses or server replies. The exit code is 0 if every route is `ok`, 1 if any is not, and 2 if the configuration is invalid.
+
+| Status | Meaning |
+| --- | --- |
+| `ok` | The server answered and lists the configured model |
+| `model_not_listed` | The server answered but does not list that exact name. Some servers accept short names that they list in full |
+| `no_model_list` | The server has no model list at that address. Chat may still work |
+| `unauthorized` | The server refused the key, or needs one |
+| `misconfigured` | The environment variable named in `key_env` is missing or unusable |
+| `rate_limited`, `unavailable`, `invalid_response` | The server answered with 429, did not answer properly, or sent something that is not a model list |
+| `skipped_remote` | A remote route, checked only with `--allow-cloud` |
+| `not_supported` | Library use only: the adapter has no check |
+
+The check is advice for the operator. It never changes routing, and a model list does not say whether a model supports JSON output, so `capabilities` stay as you configure them.
 
 ## Development and release
 

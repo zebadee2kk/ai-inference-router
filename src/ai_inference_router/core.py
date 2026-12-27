@@ -200,6 +200,23 @@ class Router:
             available.append(route)
         return tuple(sorted(available, key=lambda r: (r.priority, r.estimate(request) is None, r.estimate(request) or Decimal(0), r.name)))
 
+    def check(self, *, allow_remote: bool = False) -> tuple[str, ...]:
+        """Probe each route once, in configured order, and return a fixed status word for each.
+
+        This is advice for the operator. It sends no prompt, and changes neither
+        circuit state nor later routing.
+        """
+        statuses = []
+        for route in self._routes:
+            probe = getattr(route.adapter, "probe", None)
+            if probe is None:
+                statuses.append("not_supported")
+            elif route.adapter.is_local is not True and allow_remote is not True:
+                statuses.append("skipped_remote")
+            else:
+                statuses.append(probe(route.model))
+        return tuple(statuses)
+
     def _admit(self, route: Route) -> int | None:
         with self._lock:
             b = self._breakers[route.name]

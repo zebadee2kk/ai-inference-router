@@ -1,4 +1,4 @@
-"""Explicit local/cloud-compatible HTTP adapters, no discovery or automatic network calls."""
+"""Explicit local/cloud-compatible HTTP adapters. No automatic discovery or network calls."""
 from __future__ import annotations
 
 import json
@@ -61,36 +61,69 @@ class HTTPChatAdapter:
     def is_local(self) -> bool:
         return self._local
 
-    def complete(self, request: ChatRequest, model: str) -> ChatResult:
-        if request.private and not self._local:
-            raise ProviderFailure("misconfigured")
-        headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    def _headers(self) -> dict[str, str]:
+        headers = {"Accept": "application/json"}
         if self._key_env:
             key = os.environ.get(self._key_env)
             if not key or len(key) > 8192 or any(ch in key for ch in "\r\n"):
                 raise ProviderFailure("misconfigured")
             headers["Authorization"] = "Bearer " + key
+        return headers
+
+    def _fetch(self, outgoing: Request) -> bytes:
+        """Read one bounded response. Network and HTTP errors are left to the caller."""
+        deadline = time.monotonic() + self._timeout
+        chunks = bytearray()
+        with self._opener.open(outgoing, timeout=self._timeout) as response:
+            if response.length is not None and response.length > self._max:
+                raise ProviderFailure("invalid_response")
+            while len(chunks) <= self._max:
+                if time.monotonic() >= deadline:
+                    raise ProviderFailure("uncertain")
+                chunk = response.read1(min(65536, self._max + 1 - len(chunks)))
+                if not chunk:
+                    if response.length not in (None, 0):
+                        raise ProviderFailure("invalid_response")
+                    break
+                chunks.extend(chunk)
+        if len(chunks) > self._max:
+            raise ProviderFailure("invalid_response")
+        return bytes(chunks)
+
+    def probe(self, model: str) -> str:
+        """Ask the server for its model list and return a fixed status word.
+
+        Sends no prompt. The list is read from `/models`, next to `/chat/completions`.
+        """
+        url = self._endpoint.removesuffix("/chat/completions") + "/models"
+        try:
+            raw = self._fetch(Request(url, headers=self._headers(), method="GET"))
+        except ProviderFailure as exc:
+            return "unavailable" if exc.reason == "uncertain" else exc.reason
+        except HTTPError as exc:
+            code = exc.code
+            exc.close()
+            return {401: "unauthorized", 403: "unauthorized", 404: "no_model_list",
+                    405: "no_model_list", 429: "rate_limited"}.get(code, "unavailable")
+        except (OSError, http.client.HTTPException):
+            return "unavailable"
+        try:
+            listed = {entry["id"] for entry in _load_json_object(raw)["data"]}
+        except (ValueError, KeyError, TypeError, RecursionError):
+            return "invalid_response"
+        return "ok" if model in listed else "model_not_listed"
+
+    def complete(self, request: ChatRequest, model: str) -> ChatResult:
+        if request.private and not self._local:
+            raise ProviderFailure("misconfigured")
+        headers = {"Content-Type": "application/json"} | self._headers()
         data = {"model": model, "messages": [{"role": role,"content": text} for role,text in request.messages],
                 "max_tokens": request.max_output_tokens, "stream": False}
         if "json" in request.capabilities:
             data["response_format"] = {"type": "json_object"}
         outgoing = Request(self._endpoint, data=json.dumps(data).encode("utf-8"), headers=headers, method="POST")
         try:
-            deadline = time.monotonic() + self._timeout
-            chunks = bytearray()
-            with self._opener.open(outgoing, timeout=self._timeout) as response:
-                if response.length is not None and response.length > self._max:
-                    raise ProviderFailure("invalid_response")
-                while len(chunks) <= self._max:
-                    if time.monotonic() >= deadline:
-                        raise ProviderFailure("uncertain")
-                    chunk = response.read1(min(65536, self._max + 1 - len(chunks)))
-                    if not chunk:
-                        if response.length not in (None, 0):
-                            raise ProviderFailure("invalid_response")
-                        break
-                    chunks.extend(chunk)
-            raw = bytes(chunks)
+            raw = self._fetch(outgoing)
         except HTTPError as exc:
             code = exc.code
             exc.close()
@@ -100,8 +133,6 @@ class HTTPChatAdapter:
             raise ProviderFailure("uncertain") from None
         except (URLError, OSError, socket.timeout, http.client.HTTPException):
             raise ProviderFailure("uncertain") from None
-        if len(raw) > self._max:
-            raise ProviderFailure("invalid_response")
         try:
             payload = _load_json_object(raw)
             text = payload["choices"][0]["message"]["content"]

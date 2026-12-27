@@ -16,7 +16,7 @@ Hosted service, automatic spending, arbitrary plugin execution or general-purpos
 
 ## Release candidate scope and remaining acceptance
 
-Explicitly configured model/capability registry, in-process circuit state, compatible non-streaming HTTP contract and fixed attempt/outcome observations. Automatic capability discovery, live provider certification, redacted latency/token telemetry and durable queues are not included; issues #4 and #6 retain those broader acceptance items. The original work packages remain open where broader acceptance has not been fulfilled. This candidate does not silently replace those requirements.
+Explicitly configured model/capability registry, in-process circuit state, compatible non-streaming HTTP contract and fixed attempt/outcome observations. An explicit `check` command reports whether each backend answers and lists its model. Automatic capability discovery, live provider certification, redacted latency/token telemetry and durable queues are not included; issues #4 and #6 retain those broader acceptance items. The original work packages remain open where broader acceptance has not been fulfilled. This candidate does not silently replace those requirements.
 
 ## Portable integration refinement (proposed candidate change)
 
